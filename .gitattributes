@@ -1,2 +1,2 @@
-*.html linguist-vendored
-
+* text=auto eol=lf
+*.tolk linguist-language=Tolk
