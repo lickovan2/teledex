@@ -1,4 +1,0 @@
-yarn fmt
-yarn tolkfmt --write ./sources
-yarn deduplicate
-yarn lint-staged

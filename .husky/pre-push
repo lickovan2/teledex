@@ -1,5 +1,0 @@
-yarn lint:es
-yarn spell:check
-yarn fmt:check
-yarn tsc --noEmit
-yarn tolkfmt --check ./sources

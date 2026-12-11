@@ -1,0 +1,74 @@
+[package]
+name = "teledex"
+description = "Teledex: constant product DEX on TON (vaults + AMM pools + multihop)"
+version = "1.0.0"
+license = "MIT"
+
+[toolchain]
+acton = "1.2.1"
+
+[contracts.Factory]
+display-name = "Teledex Factory"
+src = "contracts/Factory.tolk"
+depends = []
+
+[contracts.AmmPool]
+display-name = "Teledex Pool"
+src = "contracts/AmmPool.tolk"
+depends = []
+
+[contracts.JettonVault]
+display-name = "Teledex Jetton Vault"
+src = "contracts/JettonVault.tolk"
+depends = []
+
+[contracts.TonVault]
+display-name = "Teledex TON Vault"
+src = "contracts/TonVault.tolk"
+depends = []
+
+[contracts.LiquidityDeposit]
+display-name = "Teledex Liquidity Deposit"
+src = "contracts/LiquidityDeposit.tolk"
+depends = []
+
+[contracts.LpJettonWallet]
+display-name = "Teledex LP Wallet"
+src = "contracts/LpJettonWallet.tolk"
+depends = []
+
+# Reference jetton (acton-contracts jetton-v2.1, MIT) used only in tests
+[contracts.JettonMinter]
+src = "contracts/test-jetton/JettonMinter.tolk"
+
+[[contracts.JettonMinter.depends]]
+name = "JettonWallet"
+kind = "embed_code"
+function = "jettonWalletCompiledCode"
+
+[contracts.JettonWallet]
+src = "contracts/test-jetton/JettonWallet.tolk"
+depends = []
+
+[test]
+
+[lint]
+
+[lint.rules]
+dict-type-use = "allow"
+throw-requires-errors-enum = "allow"
+
+[fmt]
+width = 100
+ignore = ["contracts/test-jetton"]
+
+[scripts]
+deploy-emulation = "acton script scripts/deploy.tolk"
+deploy-testnet = "acton script scripts/deploy.tolk --net testnet"
+
+[import-mappings]
+acton = ".acton"
+contracts = "contracts"
+gen = "gen"
+tests = "tests"
+wrappers = "wrappers"

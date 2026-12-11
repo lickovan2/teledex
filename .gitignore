@@ -7,3 +7,8 @@ tact-upstream/
 fift-output
 .env
 dist
+.acton/
+.studio/
+build/
+gen/
+.env
