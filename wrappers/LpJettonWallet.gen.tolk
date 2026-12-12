@@ -82,7 +82,7 @@ fun LpJettonWallet.sendAskToTransfer(
     return net.send(from, genericMsg);
 }
 
-fun LpJettonWallet.sendLPWithdrawViaJettonBurn(
+fun LpJettonWallet.sendLpWithdrawViaJettonBurn(
     self,
     from: address,
     queryId: uint64,
@@ -95,7 +95,7 @@ fun LpJettonWallet.sendLPWithdrawViaJettonBurn(
         bounce: config.bounce,
         value: config.value,
         dest: self.address,
-        body: LPWithdrawViaJettonBurn {
+        body: LpWithdrawViaJettonBurn {
             queryId,
             jettonAmount,
             sendExcessesTo,
@@ -150,6 +150,6 @@ fun LpJettonWallet.sendAny(
     return net.send(from, genericMsg);
 }
 
-fun LpJettonWallet.getWalletData(self): JettonWalletDataReply {
+fun LpJettonWallet.getWalletData(self): LpWalletDataReply {
     return net.runGetMethod(self.address, "get_wallet_data");
 }

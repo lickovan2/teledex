@@ -10,11 +10,11 @@ contract AmmPool {
     author: "Teledex"
     version: "1.0.0"
     description: "Teledex constant product AMM pool (x*y=k) and LP jetton minter"
-    incomingMessages: AllowedMessages
+    incomingMessages: PoolMessage
     storage: AmmPoolStorage
 }
 
-type AllowedMessages =
+type PoolMessage =
     | NotifyPoolAboutLiquidityDeposit
     | SwapIn
     | LiquidityWithdrawViaBurnNotification
@@ -34,7 +34,7 @@ fun onBouncedMessage(in: InMessageBounced) {
 }
 
 fun onInternalMessage(in: InMessage) {
-    val msg = lazy AllowedMessages.fromSlice(in.body);
+    val msg = lazy PoolMessage.fromSlice(in.body);
 
     match (msg) {
         SwapIn => {
@@ -161,6 +161,9 @@ fun onInternalMessage(in: InMessage) {
                     SEND_MODE_REGULAR,
                 );
             }
+            // mode 64 does not account for previously sent values, so the last message
+            // carries the whole balance above the pool reserve
+            keepPoolBalance();
             if (higherFee > 0) {
                 sendPayout(
                     storage.higherVault,
@@ -169,7 +172,7 @@ fun onInternalMessage(in: InMessage) {
                     msg.receiver,
                     null,
                     0,
-                    SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE,
+                    SEND_MODE_CARRY_ALL_BALANCE,
                 );
             } else {
                 val excessesMsg = createMessage({
@@ -178,9 +181,7 @@ fun onInternalMessage(in: InMessage) {
                     value: 0,
                     body: ReturnExcessesBack { queryId: msg.queryId },
                 });
-                excessesMsg.send(
-                    SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE | SEND_MODE_IGNORE_ERRORS,
-                );
+                excessesMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_IGNORE_ERRORS);
             }
         }
         SetProtocolFee => {
@@ -475,6 +476,7 @@ fun handleSwapIn(msg: SwapIn, sender: address, inValue: coins) {
                 );
             }
 
+            keepPoolBalance();
             sendPayout(
                 ctx.outVault,
                 ctx.inVault,
@@ -482,7 +484,7 @@ fun handleSwapIn(msg: SwapIn, sender: address, inValue: coins) {
                 msg.receiver,
                 swap.parameters.payloadOnSuccess,
                 0,
-                SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE,
+                SEND_MODE_CARRY_ALL_BALANCE,
             );
         }
     }
@@ -760,6 +762,7 @@ fun handleLiquidityWithdraw(
         halfOfValue(inValue),
         SEND_MODE_REGULAR | SEND_MODE_BOUNCE_ON_ACTION_FAIL,
     );
+    keepPoolBalance();
     sendPayout(
         storage.higherVault,
         storage.lowerVault,
@@ -767,7 +770,7 @@ fun handleLiquidityWithdraw(
         params.receiver,
         params.liquidityWithdrawPayload,
         0,
-        SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE | SEND_MODE_BOUNCE_ON_ACTION_FAIL,
+        SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_BOUNCE_ON_ACTION_FAIL,
     );
 }
 
@@ -821,7 +824,7 @@ get fun expectedIn(inVault: address, exactOutAmount: coins): coins {
 }
 
 // TEP-74 minter getters for LP jettons
-struct JettonDataReply {
+struct LpJettonDataReply {
     totalSupply: int
     mintable: bool
     adminAddress: address?
@@ -842,7 +845,7 @@ fun lpJettonContent(): cell {
     return beginCell().storeUint(0, 8).storeAny(content).endCell();
 }
 
-get fun get_jetton_data(): JettonDataReply {
+get fun get_jetton_data(): LpJettonDataReply {
     val storage = AmmPoolStorage.load();
     val cfg = storage.config.load();
     return {

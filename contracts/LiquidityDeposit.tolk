@@ -7,11 +7,11 @@ contract LiquidityDeposit {
     author: "Teledex"
     version: "1.0.0"
     description: "Teledex one-shot liquidity deposit: collects both sides, then mints LP"
-    incomingMessages: AllowedMessages
+    incomingMessages: LiquidityDepositMessage
     storage: LiquidityDepositStorage
 }
 
-type AllowedMessages = PartHasBeenDeposited | CancelLiquidityDeposit
+type LiquidityDepositMessage = PartHasBeenDeposited | CancelLiquidityDeposit
 
 fun LiquidityDepositStorage.load(): LiquidityDepositStorage {
     return LiquidityDepositStorage.fromCell(contract.getData());
@@ -45,7 +45,7 @@ fun payloadOnFailure(params: Cell<LpAdditionalParams>?): cell? {
 }
 
 fun onInternalMessage(in: InMessage) {
-    val msg = lazy AllowedMessages.fromSlice(in.body);
+    val msg = lazy LiquidityDepositMessage.fromSlice(in.body);
 
     match (msg) {
         PartHasBeenDeposited => {

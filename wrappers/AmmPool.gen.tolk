@@ -221,7 +221,7 @@ fun AmmPool.expectedIn(self, inVault: address, exactOutAmount: coins): coins {
     return net.runGetMethod(self.address, "expectedIn", [inVault, exactOutAmount]);
 }
 
-fun AmmPool.getJettonData(self): JettonDataReply {
+fun AmmPool.getJettonData(self): LpJettonDataReply {
     return net.runGetMethod(self.address, "get_jetton_data");
 }
 

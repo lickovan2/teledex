@@ -10,11 +10,11 @@ contract TonVault {
     author: "Teledex"
     version: "1.0.0"
     description: "Teledex TON vault: holds native coins for all pools"
-    incomingMessages: AllowedMessages
+    incomingMessages: TonVaultMessage
     storage: TonVaultStorage
 }
 
-type AllowedMessages =
+type TonVaultMessage =
     | PayoutFromPool
     | SwapRequestTon
     | AddLiquidityPartTon
@@ -25,7 +25,7 @@ fun TonVaultStorage.load(): TonVaultStorage {
 }
 
 fun onInternalMessage(in: InMessage) {
-    val msg = lazy AllowedMessages.fromSlice(in.body);
+    val msg = lazy TonVaultMessage.fromSlice(in.body);
 
     match (msg) {
         PayoutFromPool => {

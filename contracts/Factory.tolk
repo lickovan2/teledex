@@ -8,7 +8,7 @@ contract Factory {
     author: "Teledex"
     version: "1.0.0"
     description: "Teledex factory: address registry, vault deployer and protocol admin"
-    incomingMessages: AllowedMessages
+    incomingMessages: FactoryMessage
     storage: FactoryStorage
 }
 
@@ -30,7 +30,7 @@ struct FactoryStorage {
     codes: Cell<FactoryCodes>
 }
 
-type AllowedMessages =
+type FactoryMessage =
     | DeployJettonVault
     | DeployTonVault
     | FactoryCollectFees
@@ -63,7 +63,7 @@ fun FactoryStorage.vaultCodes(self): VaultCodes {
 }
 
 fun onInternalMessage(in: InMessage) {
-    val msg = lazy AllowedMessages.fromSlice(in.body);
+    val msg = lazy FactoryMessage.fromSlice(in.body);
 
     match (msg) {
         DeployJettonVault => {
@@ -153,7 +153,7 @@ get fun pendingOwner(): address? {
 }
 
 get fun dexConfig(): cell {
-    return FactoryStorage.load().dexConfig().toCell();
+    return FactoryStorage.load().dexConfig() as cell;
 }
 
 get fun tonVaultAddress(): address {

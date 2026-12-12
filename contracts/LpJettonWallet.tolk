@@ -7,11 +7,11 @@ contract LpJettonWallet {
     author: "Teledex"
     version: "1.0.0"
     description: "Teledex LP jetton wallet (TEP-74), burn = liquidity withdrawal"
-    incomingMessages: AllowedMessageToWallet
+    incomingMessages: LpWalletMessage
     storage: LpWalletStorage
 }
 
-type AllowedMessageToWallet = AskToTransfer | LpWithdrawViaJettonBurn | LpJettonTransferInternal
+type LpWalletMessage = AskToTransfer | LpWithdrawViaJettonBurn | LpJettonTransferInternal
 
 type BounceOpToHandle = LpJettonTransferInternal | LiquidityWithdrawViaBurnNotification
 
@@ -76,7 +76,7 @@ fun onBouncedMessage(in: InMessageBounced) {
 }
 
 fun onInternalMessage(in: InMessage) {
-    val msg = lazy AllowedMessageToWallet.fromSlice(in.body);
+    val msg = lazy LpWalletMessage.fromSlice(in.body);
 
     match (msg) {
         LpJettonTransferInternal => {
@@ -204,14 +204,14 @@ fun onInternalMessage(in: InMessage) {
     }
 }
 
-struct JettonWalletDataReply {
+struct LpWalletDataReply {
     jettonBalance: coins
     ownerAddress: address
     minterAddress: address
     jettonWalletCode: cell
 }
 
-get fun get_wallet_data(): JettonWalletDataReply {
+get fun get_wallet_data(): LpWalletDataReply {
     val storage = lazy LpWalletStorage.load();
     return {
         jettonBalance: storage.jettonBalance,
