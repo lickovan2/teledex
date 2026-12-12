@@ -1,2 +1,2 @@
 * text=auto eol=lf
-*.tolk linguist-language=Tolk
+*.json -diff

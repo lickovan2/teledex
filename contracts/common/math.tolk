@@ -46,10 +46,12 @@ fun sortAddressesAndAmounts(
     };
 }
 
+// SAFETY: pure stack op; throws 5 on zero (callers check num != 0), UBITSIZE of a positive int minus one is floor(log2)
 @pure
 fun log2(num: int): int
     asm "DUP 5 THROWIFNOT UBITSIZE DEC"
 
+// SAFETY: pure ceiling division; y is always a positive Newton iterate
 @pure
 fun divc(x: int, y: int): int
     asm "DIVC"
@@ -65,7 +67,7 @@ fun sqrt(num: int): int {
     var q = 0;
 
     do {
-        q = (divc(num, x) - x) / 2;
+        q = (divc(num, x) - x) >> 1; // floor halving, same as `/ 2` in TVM
         x += q;
     } while (q != 0);
 

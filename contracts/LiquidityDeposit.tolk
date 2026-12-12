@@ -107,6 +107,7 @@ fun onInternalMessage(in: InMessage) {
                     value: 0,
                 });
                 // this contract is not needed anymore
+                // SAFETY: the deposit contract holds only the fee value of its two parts; it is single-use and is destroyed once the pool is notified
                 notifyPoolMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_DESTROY);
                 return;
             }

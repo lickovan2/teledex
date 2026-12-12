@@ -58,7 +58,7 @@ fun onInternalMessage(in: InMessage) {
             assert (in.valueCoins >= required) throw NOT_ENOUGH_VALUE_FOR_FEES;
 
             // keep the swapped amount in the vault, forward the rest for fees
-            reserveToncoinsOnBalance(
+            reserveGramsOnBalance(
                 msg.amount,
                 RESERVE_MODE_EXACT_AMOUNT | RESERVE_MODE_INCREASE_BY_ORIGINAL_BALANCE |
                     RESERVE_MODE_BOUNCE_ON_ACTION_FAIL,
@@ -75,6 +75,7 @@ fun onInternalMessage(in: InMessage) {
                 dest: action.pool,
                 value: 0,
             });
+            // SAFETY: the reserve above keeps the original balance plus the swapped amount, only the fee value of this message is forwarded
             swapInMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_BOUNCE_ON_ACTION_FAIL);
         }
         AddLiquidityPartTon => {
@@ -88,7 +89,7 @@ fun onInternalMessage(in: InMessage) {
                 liquidityPartCost();
             assert (in.valueCoins >= required) throw NOT_ENOUGH_VALUE_FOR_FEES;
 
-            reserveToncoinsOnBalance(
+            reserveGramsOnBalance(
                 msg.amountIn,
                 RESERVE_MODE_EXACT_AMOUNT | RESERVE_MODE_INCREASE_BY_ORIGINAL_BALANCE |
                     RESERVE_MODE_BOUNCE_ON_ACTION_FAIL,

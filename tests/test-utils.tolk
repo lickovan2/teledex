@@ -1,25 +1,22 @@
-import "@stdlib/gas-payments"
 import "@acton/build"
 import "@acton/emulation/network"
 import "@acton/emulation/testing"
 import "@acton/testing/expect"
+import "@contracts/Factory"
+import "@wrappers/AmmPool.gen"
+import "@wrappers/Factory.gen"
+import "@wrappers/JettonVault.gen"
+import "@wrappers/LpJettonWallet.gen"
+import "@wrappers/TonVault.gen"
 import "@contracts/common/config"
 import "@contracts/common/messages"
-import "@contracts/common/storage"
-import "@contracts/Factory"
-import "@wrappers/Factory.gen"
-import "@wrappers/AmmPool.gen"
-import "@wrappers/JettonVault.gen"
-import "@wrappers/TonVault.gen"
-import "@wrappers/LiquidityDeposit.gen"
-import "@wrappers/LpJettonWallet.gen"
 
 const TEST_NOW = 1700000000
 
 // generous values; gas.test.tolk measures the real minimum
-const SWAP_FORWARD_TON = ton("0.3")
-const JETTON_TRANSFER_EXTRA = ton("0.1")
-const LP_FORWARD_TON = ton("0.5")
+const SWAP_FORWARD_TON = grams("0.3")
+const JETTON_TRANSFER_EXTRA = grams("0.1")
+const LP_FORWARD_TON = grams("0.5")
 
 // ---------------------------------------------------------------------------
 // Reference jetton (contracts/test-jetton) driven by raw messages, so that its
@@ -67,11 +64,17 @@ fun deployTestJetton(admin: Treasury, name: string): address {
             metadata,
         }.toCell(),
     };
-    val minter = AutoDeployAddress { workchain: BASECHAIN, stateInit }.calculateAddress();
+    val minter = AutoDeployAddress {
+        workchain: BASECHAIN,
+        stateInit,
+    }.calculateAddress();
     net.registerAddress(minter, name);
     val res = net.send(
         admin.address,
-        createMessage({ bounce: false, value: ton("1"), dest: { workchain: BASECHAIN, stateInit }, body: TopUpTons {} })
+        createMessage({ bounce: false, value: grams("1"), dest: {
+                workchain: BASECHAIN,
+                stateInit,
+            }, body: TopUpTons {} }),
     );
     expect(res).toHaveSuccessfulDeploy({ to: minter });
     return minter;
@@ -95,12 +98,12 @@ fun mintTestJetton(minter: address, admin: Treasury, to: address, amount: coins)
         admin.address,
         createMessage({
             bounce: false,
-            value: ton("0.5"),
+            value: grams("0.5"),
             dest: minter,
             body: TjMint {
                 queryId: 0,
                 mintRecipient: to,
-                tonAmount: ton("0.2"),
+                tonAmount: grams("0.2"),
                 internalTransferMsg: TjInternalTransfer {
                     queryId: 0,
                     jettonAmount: amount,
@@ -110,7 +113,7 @@ fun mintTestJetton(minter: address, admin: Treasury, to: address, amount: coins)
                     forwardPayload: createSliceWithOneZeroBit(),
                 }.toCell(),
             },
-        })
+        }),
     );
     expect(res).toHaveAllSuccessfulTxs();
 }
@@ -126,8 +129,8 @@ fun sendJettons(
     value: coins = 0,
 ): SendResultList {
     val payload = forwardPayloadRef == null
-         ? createSliceWithOneZeroBit()
-         : beginCell().storeBool(true).storeRef(forwardPayloadRef).endCell().beginParse();
+        ? createSliceWithOneZeroBit()
+        : beginCell().storeBool(true).storeRef(forwardPayloadRef).endCell().beginParse();
     return net.send(
         from.address,
         createMessage({
@@ -143,7 +146,7 @@ fun sendJettons(
                 forwardTonAmount,
                 forwardPayload: payload,
             },
-        })
+        }),
     );
 }
 
@@ -173,7 +176,7 @@ fun sendJettonsInlinePayload(
                 forwardTonAmount,
                 forwardPayload: payload,
             },
-        })
+        }),
     );
 }
 
@@ -217,21 +220,26 @@ fun deployDex(): Dex {
     net.registerCodeCell(build("JettonVault"), "jetton-vault");
     net.registerCodeCell(build("TonVault"), "ton-vault");
 
-    val deployRes = factory.deploy(owner.address, { value: ton("1") });
+    val deployRes = factory.deploy(owner.address, { value: grams("1") });
     expect(deployRes).toHaveSuccessfulDeploy({ to: factory.address });
 
     val tonVault = TonVault.fromAddress(factory.tonVaultAddress());
-    val tonVaultRes = factory.sendDeployTonVault(owner.address, 0, { value: ton("0.5") });
+    val tonVaultRes = factory.sendDeployTonVault(owner.address, 0, { value: grams("0.5") });
     expect(tonVaultRes).toHaveSuccessfulDeploy({ to: tonVault.address });
 
     val config = factory.dexConfig();
-    return { owner, factory, config: config as Cell<DexConfig>, tonVault };
+    return {
+        owner,
+        factory,
+        config: config as Cell<DexConfig>,
+        tonVault,
+    };
 }
 
 fun Dex.addJetton(self, admin: Treasury, name: string): TestJetton {
     val minter = deployTestJetton(admin, name);
     val vault = JettonVault.fromAddress(self.factory.jettonVaultAddress(minter));
-    val res = self.factory.sendDeployJettonVault(admin.address, 0, minter, { value: ton("0.3") });
+    val res = self.factory.sendDeployJettonVault(admin.address, 0, minter, { value: grams("0.3") });
     expect(res).toHaveSuccessfulDeploy({ to: vault.address });
     expect(vault.isInitialized()).toBeTrue();
     val info = vault.vaultInfo();
@@ -271,7 +279,12 @@ fun AmmPool.protocolFeeOf(self, vault: address): coins {
 // ---------------------------------------------------------------------------
 
 fun lpParams(minAmount: coins = 0, timeout: uint32 = 0): LpAdditionalParams {
-    return { minAmountToDeposit: minAmount, lpTimeout: timeout, payloadOnSuccess: null, payloadOnFailure: null };
+    return {
+        minAmountToDeposit: minAmount,
+        lpTimeout: timeout,
+        payloadOnSuccess: null,
+        payloadOnFailure: null,
+    };
 }
 
 fun addLiquidityTonPart(
@@ -284,14 +297,20 @@ fun addLiquidityTonPart(
     params: LpAdditionalParams? = null,
     value: coins = 0,
 ): SendResultList {
-    return dex.tonVault.sendAddLiquidityPartTon(
-        from.address,
-        tonAmount,
-        { otherVault, otherAmount, contractId },
-        params != null ? params : lpParams(),
-        null,
-        { value: value != 0 ? value : tonAmount + LP_FORWARD_TON, bounce: true }
-    );
+    return dex
+        .tonVault
+        .sendAddLiquidityPartTon(
+            from.address,
+            tonAmount,
+            {
+                otherVault,
+                otherAmount,
+                contractId,
+            },
+            params != null ? params : lpParams(),
+            null,
+            { value: value != 0 ? value : tonAmount + LP_FORWARD_TON, bounce: true },
+        );
 }
 
 fun addLiquidityJettonPart(
@@ -305,11 +324,22 @@ fun addLiquidityJettonPart(
     forwardTon: coins = LP_FORWARD_TON,
 ): SendResultList {
     val action = LpDepositPartAction {
-        destination: { otherVault, otherAmount, contractId },
+        destination: {
+            otherVault,
+            otherAmount,
+            contractId,
+        },
         additionalParams: (params != null ? params : lpParams()).toCell(),
         lpTokensReceiver: null,
     };
-    return sendJettons(jetton.minter, from, jetton.vault.address, amount, forwardTon, action.toCell());
+    return sendJettons(
+        jetton.minter,
+        from,
+        jetton.vault.address,
+        amount,
+        forwardTon,
+        action.toCell(),
+    );
 }
 
 // TON + jetton liquidity in one go
@@ -321,14 +351,21 @@ fun provideTonJetton(
     jettonAmount: coins,
     contractId: uint64 = 1,
 ): SendResultList {
-    addLiquidityTonPart(dex, from, tonAmount, jetton.vault.address, jettonAmount, contractId);
+    addLiquidityTonPart(
+        dex,
+        from,
+        tonAmount,
+        jetton.vault.address,
+        jettonAmount,
+        contractId,
+    );
     return addLiquidityJettonPart(
         jetton,
         from,
         jettonAmount,
         dex.tonVault.address,
         tonAmount,
-        contractId
+        contractId,
     );
 }
 
@@ -340,8 +377,22 @@ fun provideJettonJetton(
     amountB: coins,
     contractId: uint64 = 1,
 ): SendResultList {
-    addLiquidityJettonPart(a, from, amountA, b.vault.address, amountB, contractId);
-    return addLiquidityJettonPart(b, from, amountB, a.vault.address, amountA, contractId);
+    addLiquidityJettonPart(
+        a,
+        from,
+        amountA,
+        b.vault.address,
+        amountB,
+        contractId,
+    );
+    return addLiquidityJettonPart(
+        b,
+        from,
+        amountB,
+        a.vault.address,
+        amountA,
+        contractId,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +400,11 @@ fun provideJettonJetton(
 // ---------------------------------------------------------------------------
 
 fun swapParams(timeout: uint32 = 0): SwapParameters {
-    return { timeout, payloadOnSuccess: null, payloadOnFailure: null };
+    return {
+        timeout,
+        payloadOnSuccess: null,
+        payloadOnFailure: null,
+    };
 }
 
 fun exactIn(minAmountOut: coins, nextStep: Cell<SwapStep>? = null): SwapInfo {
@@ -370,12 +425,18 @@ fun swapTon(
     receiver: address? = null,
     value: coins = 0,
 ): SendResultList {
-    return dex.tonVault.sendSwapRequestTon(
-        from.address,
-        amount,
-        { pool, receiver, swap: { swapInfo, parameters: params != null ? params : swapParams() } },
-        { value: value != 0 ? value : amount + SWAP_FORWARD_TON, bounce: true }
-    );
+    return dex
+        .tonVault
+        .sendSwapRequestTon(
+            from.address,
+            amount,
+            {
+                pool,
+                receiver,
+                swap: { swapInfo, parameters: params != null ? params : swapParams() },
+            },
+            { value: value != 0 ? value : amount + SWAP_FORWARD_TON, bounce: true },
+        );
 }
 
 fun swapJetton(
@@ -389,9 +450,20 @@ fun swapJetton(
     forwardTon: coins = SWAP_FORWARD_TON,
 ): SendResultList {
     val action = SwapRequestAction {
-        request: { pool, receiver, swap: { swapInfo, parameters: params != null ? params : swapParams() } },
+        request: {
+            pool,
+            receiver,
+            swap: { swapInfo, parameters: params != null ? params : swapParams() },
+        },
     };
-    return sendJettons(jetton.minter, from, jetton.vault.address, amount, forwardTon, action.toCell());
+    return sendJettons(
+        jetton.minter,
+        from,
+        jetton.vault.address,
+        amount,
+        forwardTon,
+        action.toCell(),
+    );
 }
 
 fun tonBalance(of: address): coins {

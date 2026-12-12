@@ -181,6 +181,7 @@ fun onInternalMessage(in: InMessage) {
                     value: 0,
                     body: ReturnExcessesBack { queryId: msg.queryId },
                 });
+                // SAFETY: keepPoolBalance() reserved MIN_POOL_BALANCE; pools hold no assets, only fee value, so returning the rest is correct
                 excessesMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_IGNORE_ERRORS);
             }
         }
@@ -705,6 +706,7 @@ fun handleLiquidityDeposit(msg: NotifyPoolAboutLiquidityDeposit, sender: address
         value: 0,
     });
     keepPoolBalance();
+    // SAFETY: MIN_POOL_BALANCE is reserved; the pool holds no assets, only fee value
     lpMintMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_BOUNCE_ON_ACTION_FAIL);
 }
 
@@ -838,10 +840,10 @@ fun snakeText(text: string): cell {
 
 fun lpJettonContent(): cell {
     var content: map<uint256, cell> = [];
-    content.set(stringSha256("name"), snakeText("Teledex LP"));
-    content.set(stringSha256("symbol"), snakeText("TDX-LP"));
-    content.set(stringSha256("decimals"), snakeText("9"));
-    content.set(stringSha256("description"), snakeText("Teledex liquidity provider token"));
+    content.set("name".sha256(), snakeText("Teledex LP"));
+    content.set("symbol".sha256(), snakeText("TDX-LP"));
+    content.set("decimals".sha256(), snakeText("9"));
+    content.set("description".sha256(), snakeText("Teledex liquidity provider token"));
     return beginCell().storeUint(0, 8).storeAny(content).endCell();
 }
 

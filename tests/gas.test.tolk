@@ -1,19 +1,15 @@
 import "@stdlib/gas-payments"
+import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/testing"
 import "@acton/testing/expect"
-import "@acton/io"
-import "@contracts/common/config"
-import "@contracts/common/errors"
+import "@wrappers/AmmPool.gen"
+import "@wrappers/Factory.gen"
+import "@wrappers/JettonVault.gen"
+import "@wrappers/LpJettonWallet.gen"
+import "@wrappers/TonVault.gen"
 import "@contracts/common/fees"
 import "@contracts/common/messages"
-import "@contracts/common/storage"
-import "@wrappers/Factory.gen"
-import "@wrappers/AmmPool.gen"
-import "@wrappers/JettonVault.gen"
-import "@wrappers/TonVault.gen"
-import "@wrappers/LiquidityDeposit.gen"
-import "@wrappers/LpJettonWallet.gen"
 import "test-utils"
 
 // Measured worst cases of every protocol step must stay below the budgets in
@@ -35,46 +31,115 @@ get fun `test gas of swap steps stays within budgets`() {
     val receiver = testing.treasury("receiver");
     val a = dex.addJetton(admin, "JETA");
     val b = dex.addJetton(admin, "JETB");
-    mintTestJetton(a.minter, admin, user.address, ton("1000000"));
-    mintTestJetton(b.minter, admin, user.address, ton("1000000"));
-    provideTonJetton(dex, a, user, ton("10"), ton("1000"), 1);
-    provideJettonJetton(a, b, user, ton("1000"), ton("4000"), 2);
-    val poolTA = dex.pool(dex.tonVault.address, a.vault.address);
-    val poolAB = dex.pool(a.vault.address, b.vault.address);
-    val payload = beginCell().storeUint(1, 32).storeRef(beginCell().storeUint(2, 256).endCell()).endCell();
-    val params: SwapParameters = { timeout: TEST_NOW + 100, payloadOnSuccess: payload, payloadOnFailure: payload };
+    mintTestJetton(a.minter, admin, user.address, grams("1000000"));
+    mintTestJetton(b.minter, admin, user.address, grams("1000000"));
+    provideTonJetton(
+        dex,
+        a,
+        user,
+        grams("10"),
+        grams("1000"),
+        1,
+    );
+    provideJettonJetton(
+        a,
+        b,
+        user,
+        grams("1000"),
+        grams("4000"),
+        2,
+    );
+    val poolTonA = dex.pool(dex.tonVault.address, a.vault.address);
+    val poolAb = dex.pool(a.vault.address, b.vault.address);
+    val payload = beginCell()
+        .storeUint(1, 32)
+        .storeRef(beginCell().storeUint(2, 256).endCell())
+        .endCell();
+    val params: SwapParameters = {
+        timeout: TEST_NOW + 100,
+        payloadOnSuccess: payload,
+        payloadOnFailure: payload,
+    };
 
     var vaultReq = 0;
     var poolSwap = 0;
     var payout = 0;
 
     // TON -> A -> B, custom receiver and payloads (heaviest exactIn path)
-    val next = SwapStep { pool: poolAB.address, minAmountOut: 0, nextStep: null };
-    val r1 = swapTon(dex, user, poolTA.address, ton("1"), exactIn(0, next.toCell()), params, receiver.address, ton("2"));
+    val next = SwapStep {
+        pool: poolAb.address,
+        minAmountOut: 0,
+        nextStep: null,
+    };
+    val r1 = swapTon(
+        dex,
+        user,
+        poolTonA.address,
+        grams("1"),
+        exactIn(0, next.toCell()),
+        params,
+        receiver.address,
+        grams("2"),
+    );
     vaultReq = maxOf(vaultReq, r1.getUsedGas<SwapRequestTon>({ to: dex.tonVault.address }));
-    poolSwap = maxOf(poolSwap, r1.getUsedGas<SwapIn>({ to: poolTA.address }));
-    poolSwap = maxOf(poolSwap, r1.getUsedGas<SwapIn>({ to: poolAB.address }));
+    poolSwap = maxOf(poolSwap, r1.getUsedGas<SwapIn>({ to: poolTonA.address }));
+    poolSwap = maxOf(poolSwap, r1.getUsedGas<SwapIn>({ to: poolAb.address }));
     payout = maxOf(payout, r1.getUsedGas<PayoutFromPool>({ to: b.vault.address }));
 
     // jetton -> TON
-    val r2 = swapJetton(a, user, poolTA.address, ton("10"), exactIn(0), params, receiver.address);
+    val r2 = swapJetton(
+        a,
+        user,
+        poolTonA.address,
+        grams("10"),
+        exactIn(0),
+        params,
+        receiver.address,
+    );
     vaultReq = maxOf(vaultReq, r2.getUsedGas<JettonNotifyToVault>({ to: a.vault.address }));
-    poolSwap = maxOf(poolSwap, r2.getUsedGas<SwapIn>({ to: poolTA.address }));
+    poolSwap = maxOf(poolSwap, r2.getUsedGas<SwapIn>({ to: poolTonA.address }));
     payout = maxOf(payout, r2.getUsedGas<PayoutFromPool>({ to: dex.tonVault.address }));
 
     // exactOut with cashback: two payouts
-    val r3 = swapJetton(a, user, poolAB.address, ton("100"), exactOut(ton("10"), receiver.address), params);
-    poolSwap = maxOf(poolSwap, r3.getUsedGas<SwapIn>({ to: poolAB.address }));
+    val r3 = swapJetton(
+        a,
+        user,
+        poolAb.address,
+        grams("100"),
+        exactOut(grams("10"), receiver.address),
+        params,
+    );
+    poolSwap = maxOf(poolSwap, r3.getUsedGas<SwapIn>({ to: poolAb.address }));
     payout = maxOf(payout, r3.getUsedGas<PayoutFromPool>({ to: a.vault.address }));
 
     // failing swap (refund path) with payloadOnFailure
-    val r4 = swapJetton(a, user, poolAB.address, ton("10"), exactIn(ton("1000000")), params);
-    poolSwap = maxOf(poolSwap, r4.getUsedGas<SwapIn>({ to: poolAB.address }));
+    val r4 = swapJetton(
+        a,
+        user,
+        poolAb.address,
+        grams("10"),
+        exactIn(grams("1000000")),
+        params,
+    );
+    poolSwap = maxOf(poolSwap, r4.getUsedGas<SwapIn>({ to: poolAb.address }));
 
     // failing multihop step
-    val bad = SwapStep { pool: poolAB.address, minAmountOut: ton("1000000"), nextStep: null };
-    val r5 = swapTon(dex, user, poolTA.address, ton("1"), exactIn(0, bad.toCell()), params, null, ton("2"));
-    poolSwap = maxOf(poolSwap, r5.getUsedGas<SwapIn>({ to: poolAB.address }));
+    val bad = SwapStep {
+        pool: poolAb.address,
+        minAmountOut: grams("1000000"),
+        nextStep: null,
+    };
+    val r5 = swapTon(
+        dex,
+        user,
+        poolTonA.address,
+        grams("1"),
+        exactIn(0, bad.toCell()),
+        params,
+        null,
+        grams("2"),
+    );
+    poolSwap = maxOf(poolSwap, r5.getUsedGas<SwapIn>({ to: poolAb.address }));
 
     report("vault swap request", vaultReq, GAS_VAULT_SWAP_REQUEST);
     report("pool swap", poolSwap, GAS_POOL_SWAP);
@@ -87,9 +152,9 @@ get fun `test gas of liquidity steps stays within budgets`() {
     val user = testing.treasury("user");
     val a = dex.addJetton(admin, "JETA");
     val b = dex.addJetton(admin, "JETB");
-    mintTestJetton(a.minter, admin, user.address, ton("1000000"));
-    mintTestJetton(b.minter, admin, user.address, ton("1000000"));
-    val poolTA = dex.pool(dex.tonVault.address, a.vault.address);
+    mintTestJetton(a.minter, admin, user.address, grams("1000000"));
+    mintTestJetton(b.minter, admin, user.address, grams("1000000"));
+    val poolTonA = dex.pool(dex.tonVault.address, a.vault.address);
 
     var vaultPart = 0;
     var deposit = 0;
@@ -97,40 +162,105 @@ get fun `test gas of liquidity steps stays within budgets`() {
     var lpReceive = 0;
 
     // first deposit (pool deploy + LP wallet deploy)
-    addLiquidityTonPart(dex, user, ton("10"), a.vault.address, ton("1000"), 1);
-    val first = addLiquidityJettonPart(a, user, ton("1000"), dex.tonVault.address, ton("10"), 1);
+    addLiquidityTonPart(
+        dex,
+        user,
+        grams("10"),
+        a.vault.address,
+        grams("1000"),
+        1,
+    );
+    val first = addLiquidityJettonPart(
+        a,
+        user,
+        grams("1000"),
+        dex.tonVault.address,
+        grams("10"),
+        1,
+    );
     vaultPart = maxOf(vaultPart, first.getUsedGas<JettonNotifyToVault>({ to: a.vault.address }));
     deposit = maxOf(deposit, first.getUsedGas<PartHasBeenDeposited>({ from: a.vault.address }));
-    poolLiq = maxOf(poolLiq, first.getUsedGas<NotifyPoolAboutLiquidityDeposit>({ to: poolTA.address }));
-    lpReceive = maxOf(lpReceive, first.getUsedGas<LpJettonTransferInternal>({ from: poolTA.address }));
+    poolLiq = maxOf(
+        poolLiq,
+        first.getUsedGas<NotifyPoolAboutLiquidityDeposit>({ to: poolTonA.address }),
+    );
+    lpReceive = maxOf(
+        lpReceive,
+        first.getUsedGas<LpJettonTransferInternal>({ from: poolTonA.address }),
+    );
 
     // skewed second deposit (refund of the excess + mint)
-    val ton2 = addLiquidityTonPart(dex, user, ton("1"), a.vault.address, ton("150"), 2);
-    vaultPart = maxOf(vaultPart, ton2.getUsedGas<AddLiquidityPartTon>({ to: dex.tonVault.address }));
-    val second = addLiquidityJettonPart(a, user, ton("150"), dex.tonVault.address, ton("1"), 2);
+    val ton2 = addLiquidityTonPart(
+        dex,
+        user,
+        grams("1"),
+        a.vault.address,
+        grams("150"),
+        2,
+    );
+    vaultPart = maxOf(
+        vaultPart,
+        ton2.getUsedGas<AddLiquidityPartTon>({ to: dex.tonVault.address }),
+    );
+    val second = addLiquidityJettonPart(
+        a,
+        user,
+        grams("150"),
+        dex.tonVault.address,
+        grams("1"),
+        2,
+    );
     deposit = maxOf(deposit, second.getUsedGas<PartHasBeenDeposited>({ from: a.vault.address }));
-    poolLiq = maxOf(poolLiq, second.getUsedGas<NotifyPoolAboutLiquidityDeposit>({ to: poolTA.address }));
-    lpReceive = maxOf(lpReceive, second.getUsedGas<LpJettonTransferInternal>({ from: poolTA.address }));
+    poolLiq = maxOf(
+        poolLiq,
+        second.getUsedGas<NotifyPoolAboutLiquidityDeposit>({ to: poolTonA.address }),
+    );
+    lpReceive = maxOf(
+        lpReceive,
+        second.getUsedGas<LpJettonTransferInternal>({ from: poolTonA.address }),
+    );
 
     // jetton + jetton first deposit with slippage failure (refund both parts)
-    addLiquidityJettonPart(a, user, ton("100"), b.vault.address, ton("100"), 3, lpParams(ton("1000000")));
-    val failed = addLiquidityJettonPart(b, user, ton("100"), a.vault.address, ton("100"), 3, lpParams(ton("1000000")));
+    addLiquidityJettonPart(
+        a,
+        user,
+        grams("100"),
+        b.vault.address,
+        grams("100"),
+        3,
+        lpParams(grams("1000000")),
+    );
+    val failed = addLiquidityJettonPart(
+        b,
+        user,
+        grams("100"),
+        a.vault.address,
+        grams("100"),
+        3,
+        lpParams(grams("1000000")),
+    );
     deposit = maxOf(deposit, failed.getUsedGas<PartHasBeenDeposited>({ from: b.vault.address }));
     poolLiq = maxOf(poolLiq, failed.getUsedGas<NotifyPoolAboutLiquidityDeposit>({}));
 
     // withdraw through burn
-    val lpWallet = poolTA.lpWallet(user.address);
-    val lp = lpBalance(poolTA, user.address);
+    val lpWallet = poolTonA.lpWallet(user.address);
+    val lp = lpBalance(poolTonA, user.address);
     val w = lpWallet.sendLpWithdrawViaJettonBurn(
         user.address,
         0,
         lp / 2,
         user.address,
-        { lowerAmountMin: 0, higherAmountMin: 0, timeout: 0, receiver: user.address, liquidityWithdrawPayload: null },
-        { value: ton("0.5") }
+        {
+            lowerAmountMin: 0,
+            higherAmountMin: 0,
+            timeout: 0,
+            receiver: user.address,
+            liquidityWithdrawPayload: null,
+        },
+        { value: grams("0.5") },
     );
     val burn = w.getUsedGas<LpWithdrawViaJettonBurn>({ to: lpWallet.address });
-    val withdraw = w.getUsedGas<LiquidityWithdrawViaBurnNotification>({ to: poolTA.address });
+    val withdraw = w.getUsedGas<LiquidityWithdrawViaBurnNotification>({ to: poolTonA.address });
 
     // LP transfer between users
     val friend = testing.treasury("friend");
@@ -141,12 +271,15 @@ get fun `test gas of liquidity steps stays within budgets`() {
         friend.address,
         user.address,
         null,
-        ton("0.01"),
+        grams("0.01"),
         beginCell().storeBool(false).endCell().beginParse(),
-        { value: ton("0.2") }
+        { value: grams("0.2") },
     );
     val lpTransfer = t.getUsedGas<AskToTransfer>({ to: lpWallet.address });
-    lpReceive = maxOf(lpReceive, t.getUsedGas<LpJettonTransferInternal>({ from: lpWallet.address }));
+    lpReceive = maxOf(
+        lpReceive,
+        t.getUsedGas<LpJettonTransferInternal>({ from: lpWallet.address }),
+    );
 
     report("vault lp part", vaultPart, GAS_VAULT_LP_PART);
     report("lp deposit", deposit, GAS_LP_DEPOSIT);
@@ -162,22 +295,50 @@ get fun `test fee collection gas stays within budget`() {
     val admin = testing.treasury("admin");
     val user = testing.treasury("user");
     val a = dex.addJetton(admin, "JETA");
-    mintTestJetton(a.minter, admin, user.address, ton("1000000"));
-    provideTonJetton(dex, a, user, ton("10"), ton("1000"), 1);
+    mintTestJetton(a.minter, admin, user.address, grams("1000000"));
+    provideTonJetton(
+        dex,
+        a,
+        user,
+        grams("10"),
+        grams("1000"),
+        1,
+    );
     val pool = dex.pool(dex.tonVault.address, a.vault.address);
-    swapTon(dex, user, pool.address, ton("1"), exactIn(0));
-    swapJetton(a, user, pool.address, ton("10"), exactIn(0));
-    val r = dex.factory.sendFactoryCollectFees(dex.owner.address, 0, pool.address, admin.address, { value: ton("0.3") });
-    report("pool collect fees", r.getUsedGas<CollectProtocolFees>({ to: pool.address }), GAS_POOL_WITHDRAW);
+    swapTon(dex, user, pool.address, grams("1"), exactIn(0));
+    swapJetton(a, user, pool.address, grams("10"), exactIn(0));
+    val r = dex
+        .factory
+        .sendFactoryCollectFees(
+            dex.owner.address,
+            0,
+            pool.address,
+            admin.address,
+            { value: grams("0.3") },
+        );
+    report(
+        "pool collect fees",
+        r.getUsedGas<CollectProtocolFees>({ to: pool.address }),
+        GAS_POOL_WITHDRAW,
+    );
 }
 
 // minimal client values, printed for the README
 get fun `test print minimal client values`() {
-    println("min TON swap extra (1 hop, 1 payout): {}", calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1));
-    println("min jetton swap forward_ton (1 hop): {}", calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1));
+    println(
+        "min TON swap extra (1 hop, 1 payout): {}",
+        calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1),
+    );
+    println(
+        "min jetton swap forward_ton (1 hop): {}",
+        calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1),
+    );
     println("per extra hop: {}", calculateGasFee(BASECHAIN, GAS_POOL_SWAP) + protocolFwdFee());
     println("exactOut cashback payout: {}", payoutCost());
-    println("liquidity part extra: {}", calculateGasFee(BASECHAIN, GAS_VAULT_LP_PART) + liquidityPartCost());
+    println(
+        "liquidity part extra: {}",
+        calculateGasFee(BASECHAIN, GAS_VAULT_LP_PART) + liquidityPartCost(),
+    );
     println("withdraw (pool part): {}", withdrawCost());
     println("payoutCost: {}", payoutCost());
     println("protocolFwdFee: {}", protocolFwdFee());

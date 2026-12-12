@@ -46,6 +46,7 @@ fun ForwardPayloadRemainder.checkIsCorrectTlbEither(self) {
     }
 }
 
+// SAFETY: pushes a constant one-bit slice, no side effects
 fun createSliceWithOneZeroBit(): slice
     asm "b{0} PUSHSLICE"
 

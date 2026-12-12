@@ -1,8 +1,8 @@
 import "@stdlib/gas-payments"
 import "common/errors"
+import "common/fees"
 import "common/messages"
 import "common/storage"
-import "common/fees"
 
 contract LpJettonWallet {
     author: "Teledex"
@@ -117,7 +117,7 @@ fun onInternalMessage(in: InMessage) {
             if (msg.sendExcessesTo != null) {
                 val toLeaveOnBalance = contract.getOriginalBalance() - in.valueCoins +
                     contract.getStorageDuePayment();
-                reserveToncoinsOnBalance(
+                reserveGramsOnBalance(
                     max(toLeaveOnBalance, calculateJettonWalletMinStorageFee()),
                     RESERVE_MODE_AT_MOST,
                 );
@@ -128,6 +128,7 @@ fun onInternalMessage(in: InMessage) {
                     value: 0,
                     body: ReturnExcessesBack { queryId: msg.queryId },
                 });
+                // SAFETY: the reserve above keeps the original balance and the storage minimum, so only the excess of this message leaves the wallet
                 excessesMsg.send(SEND_MODE_CARRY_ALL_BALANCE | SEND_MODE_IGNORE_ERRORS);
             }
         }

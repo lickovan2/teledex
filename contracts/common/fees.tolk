@@ -60,5 +60,5 @@ const MIN_POOL_BALANCE = grams("0.01")
 
 @inline
 fun keepPoolBalance() {
-    reserveToncoinsOnBalance(MIN_POOL_BALANCE, RESERVE_MODE_AT_MOST);
+    reserveGramsOnBalance(MIN_POOL_BALANCE, RESERVE_MODE_AT_MOST);
 }
