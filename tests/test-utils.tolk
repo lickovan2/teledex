@@ -167,7 +167,8 @@ fun sendJettonsInlinePayload(
                 queryId: 0,
                 jettonAmount: amount,
                 transferRecipient: to,
-                sendExcessesTo: from.address,
+                // no excess receiver: an inline action does not fit next to two full addresses
+                sendExcessesTo: null,
                 customPayload: null,
                 forwardTonAmount,
                 forwardPayload: payload,
