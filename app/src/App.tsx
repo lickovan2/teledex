@@ -248,7 +248,7 @@ function SwapTab() {
   const [slippage, setSlippage] = useState(SLIPPAGES[0])
   const [showSlip, setShowSlip] = useState(false)
   const [picking, setPicking] = useState<'in' | 'out' | null>(null)
-  const [route, setRoute] = useState<dex.Route | null | 'none' | 'loading'>(null)
+  const [route, setRoute] = useState<dex.Route | null | 'none' | 'loading' | 'error'>(null)
   const [status, setStatus] = useState<Status>(null)
   const [nonce, setNonce] = useState(0)
   const balIn = useBalance(tokenIn, address, nonce)
@@ -263,7 +263,7 @@ function SwapTab() {
     const t = setTimeout(() => {
       dex.findRoute(tokenIn, tokenOut, amountIn, GRAM).then(
         (r) => alive && setRoute(r ?? 'none'),
-        () => alive && setRoute('none'),
+        () => alive && setRoute('error'),
       )
     }, 400)
     return () => {
@@ -298,6 +298,7 @@ function SwapTab() {
   else if (!amountIn) button = { text: 'Введите сумму', disabled: true }
   else if (route === 'loading') button = { text: 'Считаем курс…', disabled: true }
   else if (route === 'none') button = { text: 'Нет пула для этой пары', disabled: true }
+  else if (route === 'error') button = { text: 'Не удалось получить курс', disabled: true }
   else if (balIn !== null && amountIn > balIn) button = { text: `Недостаточно ${tokenIn.symbol}`, disabled: true }
   else if (out === 0n) button = { text: 'Слишком маленькая сумма', disabled: true }
 
@@ -385,7 +386,7 @@ function LiquidityTab({ pair, setPair }: { pair: [Token, Token]; setPair: (p: [T
   const [amountA, setAmountA] = useState('')
   const [amountB, setAmountB] = useState('')
   const [picking, setPicking] = useState<'a' | 'b' | null>(null)
-  const [pool, setPool] = useState<dex.PoolInfo | null | 'loading'>('loading')
+  const [pool, setPool] = useState<dex.PoolInfo | null | 'loading' | 'error'>('loading')
   const [reserves, setReserves] = useState<[bigint, bigint] | null>(null)
   const [lp, setLp] = useState<{ wallet: Address; balance: bigint } | null>(null)
   const [status, setStatus] = useState<Status>(null)
@@ -410,7 +411,7 @@ function LiquidityTab({ pair, setPair }: { pair: [Token, Token]; setPair: (p: [T
         const l = await dex.lpBalance(p.address, address)
         if (alive) setLp(l)
       }
-    })().catch(() => alive && setPool(null))
+    })().catch(() => alive && setPool('error'))
     return () => {
       alive = false
     }
@@ -440,6 +441,8 @@ function LiquidityTab({ pair, setPair }: { pair: [Token, Token]; setPair: (p: [T
   let button = { text: 'Добавить ликвидность', disabled: false }
   if (!dex.isLaunched()) button = { text: 'Teledex ещё не запущен', disabled: true }
   else if (!address) button = { text: 'Подключить кошелёк', disabled: false }
+  else if (pool === 'loading') button = { text: 'Загружаем пул…', disabled: true }
+  else if (pool === 'error') button = { text: 'Не удалось загрузить пул', disabled: true }
   else if (!xa || !xb) button = { text: 'Введите суммы', disabled: true }
   else if (balA !== null && xa > balA) button = { text: `Недостаточно ${a.symbol}`, disabled: true }
   else if (balB !== null && xb > balB) button = { text: `Недостаточно ${b.symbol}`, disabled: true }
@@ -462,7 +465,7 @@ function LiquidityTab({ pair, setPair }: { pair: [Token, Token]; setPair: (p: [T
     }
   }
 
-  const poolObj = pool && pool !== 'loading' ? pool : null
+  const poolObj = pool && typeof pool === 'object' ? pool : null
   const share = poolObj && lp && lp.balance > 0n && poolObj.totalSupply > 0n ? lp : null
 
   const withdraw = async () => {
@@ -532,19 +535,19 @@ function LiquidityTab({ pair, setPair }: { pair: [Token, Token]; setPair: (p: [T
 const POOL_TOKENS = TOKENS.filter((t) => t.master !== null)
 
 function Pools({ onOpen }: { onOpen: (t: Token) => void }) {
-  const [info, setInfo] = useState<Record<string, [bigint, bigint] | null>>({})
+  const [info, setInfo] = useState<Record<string, [bigint, bigint] | null | 'error'>>({})
 
   useEffect(() => {
     if (!dex.isLaunched()) return
     let alive = true
     ;(async () => {
       for (const t of POOL_TOKENS) {
-        let r: [bigint, bigint] | null = null
+        let r: [bigint, bigint] | null | 'error' = null
         try {
           const p = await dex.poolInfo(GRAM, t)
           r = p ? await dex.reservesOf(GRAM, t, p) : null
         } catch {
-          r = null
+          r = 'error'
         }
         if (!alive) return
         setInfo((s) => ({ ...s, [t.symbol]: r }))
@@ -559,6 +562,7 @@ function Pools({ onOpen }: { onOpen: (t: Token) => void }) {
     if (!dex.isLaunched()) return 'Откроется после запуска'
     if (!(t.symbol in info)) return 'Загружаем…'
     const r = info[t.symbol]
+    if (r === 'error') return 'Не удалось загрузить'
     if (!r) return 'Пула пока нет — можно создать первым'
     return `${formatUnits(r[0], 9, 0)} GRAM · ${formatUnits(r[1], t.decimals, 0)} ${t.symbol}`
   }

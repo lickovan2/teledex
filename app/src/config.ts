@@ -16,7 +16,7 @@ export const NETWORKS: Record<Network, NetworkConfig> = {
     explorer: 'https://tonviewer.com',
   },
   testnet: {
-    factory: '',
+    factory: 'kQDSgBaLI4DJMUwD41cfL-97ipoFUIKlPMdOCPTL0nPAj8Af',
     toncenter: 'https://testnet.toncenter.com/api/v2/jsonRPC',
     explorer: 'https://testnet.tonviewer.com',
   },
@@ -29,6 +29,11 @@ export const CONFIG: NetworkConfig = {
   ...NETWORKS[NETWORK],
   factory: params.get('factory') ?? NETWORKS[NETWORK].factory,
 }
+
+// toncenter API key (raises the 1 rps limit); from .env.local, never committed
+const env = (import.meta as any).env ?? (globalThis as any).process?.env ?? {}
+export const TONCENTER_KEY: string | undefined =
+  (NETWORK === 'testnet' ? env.VITE_TONCENTER_KEY_TESTNET : env.VITE_TONCENTER_KEY_MAINNET) || undefined
 
 export const FACTORY: Address | null = CONFIG.factory ? Address.parse(CONFIG.factory) : null
 

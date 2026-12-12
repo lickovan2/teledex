@@ -49,8 +49,24 @@ const MAINNET_TOKENS: Token[] = [
   },
 ]
 
-// testnet jettons are added after the testnet deploy
-const TESTNET_TOKENS: Token[] = [GRAM]
+// test jettons from scripts/testnet-setup.tolk (pools GRAM/TUSD, GRAM/TCAT)
+const TESTNET_TOKENS: Token[] = [
+  GRAM,
+  {
+    symbol: 'TUSD',
+    name: 'Teledex Test USD',
+    decimals: 9,
+    icon: './tokens/tusd.png',
+    master: 'kQAuxP23Fj_rXEoaWGnchaKe68MPPholHwZ_6kcJo6-nk0qM',
+  },
+  {
+    symbol: 'TCAT',
+    name: 'Teledex Test Cat',
+    decimals: 9,
+    icon: './tokens/tcat.png',
+    master: 'kQDYYypTzg_O2RFvVHEWO5Ngtb5EbVnFZVUb0V2Zco9ojveV',
+  },
+]
 
 export const TOKENS: Token[] = NETWORK === 'testnet' ? TESTNET_TOKENS : MAINNET_TOKENS
 
