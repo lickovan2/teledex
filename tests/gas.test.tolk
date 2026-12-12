@@ -1,4 +1,3 @@
-import "@stdlib/gas-payments"
 import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/testing"
@@ -8,6 +7,7 @@ import "@wrappers/Factory.gen"
 import "@wrappers/JettonVault.gen"
 import "@wrappers/LpJettonWallet.gen"
 import "@wrappers/TonVault.gen"
+import "@contracts/common/errors"
 import "@contracts/common/fees"
 import "@contracts/common/messages"
 import "test-utils"
@@ -286,7 +286,7 @@ get fun `test gas of liquidity steps stays within budgets`() {
     report("pool liquidity", poolLiq, GAS_POOL_LIQUIDITY);
     report("lp wallet receive", lpReceive, GAS_LP_WALLET_RECEIVE);
     report("pool withdraw", withdraw, GAS_POOL_WITHDRAW);
-    report("lp wallet burn", burn, 5500);
+    report("lp wallet burn", burn, GAS_LP_WALLET_BURN);
     report("lp wallet transfer", lpTransfer, 7500);
 }
 
@@ -323,23 +323,180 @@ get fun `test fee collection gas stays within budget`() {
     );
 }
 
-// minimal client values, printed for the README
-get fun `test print minimal client values`() {
-    println(
-        "min TON swap extra (1 hop, 1 payout): {}",
-        calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1),
+// The factory fee getters are exact thresholds: they are enough, one nanogram less is not.
+get fun `test factory fee getters are exact minimal values`() {
+    val dex = deployDex();
+    val admin = testing.treasury("admin");
+    val user = testing.treasury("user");
+    val a = dex.addJetton(admin, "JETA");
+    val b = dex.addJetton(admin, "JETB");
+    mintTestJetton(a.minter, admin, user.address, grams("1000000"));
+    mintTestJetton(b.minter, admin, user.address, grams("1000000"));
+
+    val lpFee = dex.factory.liquidityPartFeeValue();
+    addLiquidityTonPart(
+        dex,
+        user,
+        grams("10"),
+        a.vault.address,
+        grams("1000"),
+        1,
+        null,
+        grams("10") + lpFee,
     );
-    println(
-        "min jetton swap forward_ton (1 hop): {}",
-        calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(1, 1),
+    addLiquidityJettonPart(
+        a,
+        user,
+        grams("1000"),
+        dex.tonVault.address,
+        grams("10"),
+        1,
+        null,
+        lpFee,
     );
-    println("per extra hop: {}", calculateGasFee(BASECHAIN, GAS_POOL_SWAP) + protocolFwdFee());
-    println("exactOut cashback payout: {}", payoutCost());
-    println(
-        "liquidity part extra: {}",
-        calculateGasFee(BASECHAIN, GAS_VAULT_LP_PART) + liquidityPartCost(),
+    val poolTonA = dex.pool(dex.tonVault.address, a.vault.address);
+    expect(lpBalance(poolTonA, user.address)).toBeGreater(0);
+    val lowLp = addLiquidityTonPart(
+        dex,
+        user,
+        grams("1"),
+        a.vault.address,
+        grams("100"),
+        2,
+        null,
+        grams("1") + lpFee - 1,
     );
-    println("withdraw (pool part): {}", withdrawCost());
-    println("payoutCost: {}", payoutCost());
-    println("protocolFwdFee: {}", protocolFwdFee());
+    expect(lowLp).toHaveFailedTx({ to: dex.tonVault.address, exitCode: NOT_ENOUGH_VALUE_FOR_FEES });
+    val lowLpJ = addLiquidityJettonPart(
+        a,
+        user,
+        grams("100"),
+        dex.tonVault.address,
+        grams("1"),
+        3,
+        null,
+        lpFee - 1,
+    );
+    expect(lowLpJ).toHaveTx({ to: a.vault.address, exitCode: GAS_LOW_FOR_ACTION });
+    provideJettonJetton(
+        a,
+        b,
+        user,
+        grams("1000"),
+        grams("4000"),
+        4,
+    );
+    val poolAb = dex.pool(a.vault.address, b.vault.address);
+
+    // TON swap, 1 hop
+    val fee1 = dex.factory.swapFeeValue(1, false);
+    val aBefore = jettonBalance(a.minter, user.address);
+    swapTon(
+        dex,
+        user,
+        poolTonA.address,
+        grams("1"),
+        exactIn(0),
+        null,
+        null,
+        grams("1") + fee1,
+    );
+    expect(jettonBalance(a.minter, user.address)).toBeGreater(aBefore);
+    val low = swapTon(
+        dex,
+        user,
+        poolTonA.address,
+        grams("1"),
+        exactIn(0),
+        null,
+        null,
+        grams("1") + fee1 - 1,
+    );
+    expect(low).toHaveFailedTx({ to: dex.tonVault.address, exitCode: NOT_ENOUGH_VALUE_FOR_FEES });
+
+    // jetton swap, 2 hops (A -> TON -> ... back through A/B): A -> B -> (B/TON missing) use A->TON, then TON->A
+    val fee2 = dex.factory.swapFeeValue(2, false);
+    val back = SwapStep {
+        pool: poolTonA.address,
+        minAmountOut: 0,
+        nextStep: null,
+    };
+    val bBefore = jettonBalance(b.minter, user.address);
+    val r2 = swapJetton(
+        b,
+        user,
+        poolAb.address,
+        grams("10"),
+        exactIn(0, back.toCell()),
+        null,
+        null,
+        fee2,
+    );
+    expect(r2).toHaveTx<PayoutFromTonVault>({ from: dex.tonVault.address, to: user.address });
+    expect(jettonBalance(b.minter, user.address)).toEqual(bBefore - grams("10"));
+    val r2low = swapJetton(
+        b,
+        user,
+        poolAb.address,
+        grams("10"),
+        exactIn(0, back.toCell()),
+        null,
+        null,
+        fee2 - 1,
+    );
+    expect(r2low).toHaveTx({ to: b.vault.address, exitCode: GAS_LOW_FOR_ACTION });
+
+    // exactOut (2 payouts)
+    val feeOut = dex.factory.swapFeeValue(1, true);
+    val rOut = swapJetton(
+        a,
+        user,
+        poolAb.address,
+        grams("100"),
+        exactOut(grams("10")),
+        null,
+        null,
+        feeOut,
+    );
+    expect(rOut).toHaveSuccessfulTx<SwapIn>({ to: poolAb.address });
+    val rOutLow = swapJetton(
+        a,
+        user,
+        poolAb.address,
+        grams("100"),
+        exactOut(grams("10")),
+        null,
+        null,
+        feeOut - 1,
+    );
+    expect(rOutLow).toHaveTx({ to: a.vault.address, exitCode: GAS_LOW_FOR_ACTION });
+
+    // withdraw
+    val wFee = dex.factory.withdrawFeeValue();
+    val wallet = poolTonA.lpWallet(user.address);
+    val lp = lpBalance(poolTonA, user.address);
+    val params: LiquidityWithdrawParameters = {
+        lowerAmountMin: 0,
+        higherAmountMin: 0,
+        timeout: 0,
+        receiver: user.address,
+        liquidityWithdrawPayload: null,
+    };
+    val w = wallet.sendLpWithdrawViaJettonBurn(
+        user.address,
+        0,
+        lp / 4,
+        user.address,
+        params,
+        { value: wFee },
+    );
+    expect(w).toHaveSuccessfulTx<LiquidityWithdrawViaBurnNotification>({ to: poolTonA.address });
+    expect(lpBalance(poolTonA, user.address)).toEqual(lp - lp / 4);
+
+    println("swapFeeValue(1, exactIn): {}", fee1);
+    println("swapFeeValue(2, exactIn): {}", fee2);
+    println("swapFeeValue(3, exactIn): {}", dex.factory.swapFeeValue(3, false));
+    println("swapFeeValue(1, exactOut): {}", feeOut);
+    println("liquidityPartFeeValue: {}", lpFee);
+    println("withdrawFeeValue: {}", wFee);
 }

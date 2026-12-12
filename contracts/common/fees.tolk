@@ -9,6 +9,7 @@ const GAS_VAULT_LP_PART = 9000 // 7423
 const GAS_LP_DEPOSIT = 8000 // 6469
 const GAS_POOL_LIQUIDITY = 16500 // 13610
 const GAS_LP_WALLET_RECEIVE = 9000 // 7492
+const GAS_LP_WALLET_BURN = 5500 // 4561
 const GAS_POOL_WITHDRAW = 13000 // 10704 (also covers protocol fee collection)
 
 // Conservative upper bound of an internal protocol message size

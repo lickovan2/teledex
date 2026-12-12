@@ -1,5 +1,7 @@
+import "@stdlib/gas-payments"
 import "common/config"
 import "common/errors"
+import "common/fees"
 import "common/math"
 import "common/messages"
 import "common/storage"
@@ -202,4 +204,26 @@ get fun liquidityDepositAddress(
         (lpTokensReceiver, contractId),
         storage.dexConfig(),
     ).calculateAddress();
+}
+
+// ---------------------------------------------------------------------------
+// Minimal values a client must attach (computed from the current gas config).
+// Unused value is always returned to the receiver.
+// ---------------------------------------------------------------------------
+
+// TON swap: attach `amount + swapFeeValue(hops, exactOut)` to SwapRequestTon.
+// Jetton swap: use it as `forward_ton_amount` of the jetton transfer.
+get fun swapFeeValue(hops: int, exactOut: bool): coins {
+    return calculateGasFee(BASECHAIN, GAS_VAULT_SWAP_REQUEST) + swapCost(hops, exactOut ? 2 : 1);
+}
+
+// One liquidity part: TON part attaches `amountIn + value`, jetton part uses it as
+// `forward_ton_amount`.
+get fun liquidityPartFeeValue(): coins {
+    return calculateGasFee(BASECHAIN, GAS_VAULT_LP_PART) + liquidityPartCost();
+}
+
+// LP burn (LpWithdrawViaJettonBurn): the message value must be above this.
+get fun withdrawFeeValue(): coins {
+    return withdrawCost() + calculateGasFee(BASECHAIN, GAS_LP_WALLET_BURN) + protocolFwdFee();
 }

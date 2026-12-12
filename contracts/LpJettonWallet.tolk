@@ -36,7 +36,7 @@ const MIN_STORAGE_DURATION = 5 * 365 * 24 * 3600
 // measured in tests/gas.test.tolk (in comments) + ~20%
 const GAS_CONSUMPTION_JETTON_TRANSFER = 7500 // 6093
 const GAS_CONSUMPTION_JETTON_RECEIVE = GAS_LP_WALLET_RECEIVE
-const GAS_CONSUMPTION_BURN_REQUEST = 5500 // 4561
+const GAS_CONSUMPTION_BURN_REQUEST = GAS_LP_WALLET_BURN
 
 fun calculateJettonWalletMinStorageFee(): coins {
     return calculateStorageFee(

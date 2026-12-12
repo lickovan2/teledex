@@ -1,11 +1,11 @@
-import "@acton/io"
 import "@acton/build"
+import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/scripts"
 
-import "@contracts/common/config"
 import "@contracts/Factory"
 import "@wrappers/Factory.gen"
+import "@contracts/common/config"
 
 // Deploys the Teledex Factory (with the code of every contract) and the TON vault.
 // Emulation: `acton script scripts/deploy.tolk`

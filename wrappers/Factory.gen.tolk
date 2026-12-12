@@ -215,3 +215,15 @@ fun Factory.liquidityDepositAddress(
         ],
     );
 }
+
+fun Factory.swapFeeValue(self, hops: int, exactOut: bool): coins {
+    return net.runGetMethod(self.address, "swapFeeValue", [hops, exactOut]);
+}
+
+fun Factory.liquidityPartFeeValue(self): coins {
+    return net.runGetMethod(self.address, "liquidityPartFeeValue");
+}
+
+fun Factory.withdrawFeeValue(self): coins {
+    return net.runGetMethod(self.address, "withdrawFeeValue");
+}
