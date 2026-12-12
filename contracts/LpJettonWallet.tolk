@@ -2,6 +2,7 @@ import "@stdlib/gas-payments"
 import "common/errors"
 import "common/messages"
 import "common/storage"
+import "common/fees"
 
 contract LpJettonWallet {
     author: "Teledex"
@@ -32,9 +33,10 @@ const MESSAGE_SIZE_BURN_NOTIFICATION_BITS = 754
 const MESSAGE_SIZE_BURN_NOTIFICATION_CELLS = 1
 const MIN_STORAGE_DURATION = 5 * 365 * 24 * 3600
 
-const GAS_CONSUMPTION_JETTON_TRANSFER = 10000
-const GAS_CONSUMPTION_JETTON_RECEIVE = 12000
-const GAS_CONSUMPTION_BURN_REQUEST = 8000
+// measured in tests/gas.test.tolk (in comments) + ~20%
+const GAS_CONSUMPTION_JETTON_TRANSFER = 7500 // 6093
+const GAS_CONSUMPTION_JETTON_RECEIVE = GAS_LP_WALLET_RECEIVE
+const GAS_CONSUMPTION_BURN_REQUEST = 5500 // 4561
 
 fun calculateJettonWalletMinStorageFee(): coins {
     return calculateStorageFee(
@@ -174,7 +176,8 @@ fun onInternalMessage(in: InMessage) {
                     MESSAGE_SIZE_BURN_NOTIFICATION_BITS,
                     MESSAGE_SIZE_BURN_NOTIFICATION_CELLS,
                 ) +
-                calculateGasFee(BASECHAIN, GAS_CONSUMPTION_BURN_REQUEST)
+                calculateGasFee(BASECHAIN, GAS_CONSUMPTION_BURN_REQUEST) +
+                withdrawCost()
             ) throw ERROR_NOT_ENOUGH_GAS;
 
             var storage = lazy LpWalletStorage.load();

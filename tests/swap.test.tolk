@@ -466,17 +466,19 @@ get fun `test jetton liquidity part without enough forward ton is refunded`() {
     expect(jettonBalance(ctx.a.minter, ctx.user.address)).toEqual(aBefore);
 }
 
-get fun `test withdraw without enough value bounces to lp wallet`() {
+get fun `test withdraw without enough value is rejected by the lp wallet`() {
     val ctx = setupSwaps();
     val lp = lpBalance(ctx.poolTA, ctx.user.address);
-    val res = ctx.poolTA.lpWallet(ctx.user.address).sendLpWithdrawViaJettonBurn(
+    val wallet = ctx.poolTA.lpWallet(ctx.user.address);
+    val res = wallet.sendLpWithdrawViaJettonBurn(
         ctx.user.address,
         0,
         lp / 2,
         ctx.user.address,
         { lowerAmountMin: 0, higherAmountMin: 0, timeout: 0, receiver: ctx.user.address, liquidityWithdrawPayload: null },
-        { value: ton("0.03") }
+        { value: ton("0.05") }
     );
-    expect(res).toHaveFailedTx({ to: ctx.poolTA.address, exitCode: NOT_ENOUGH_VALUE_FOR_FEES });
+    expect(res).toHaveFailedTx({ to: wallet.address, exitCode: ERROR_NOT_ENOUGH_GAS });
+    expect(res).toNotHaveTx({ to: ctx.poolTA.address });
     expect(lpBalance(ctx.poolTA, ctx.user.address)).toEqual(lp);
 }

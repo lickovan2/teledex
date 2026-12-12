@@ -1,14 +1,15 @@
 import "@stdlib/gas-payments"
 
-// Compute gas budgets per protocol step. Calibrated by tests (gas.test.tolk):
-// each constant must stay above the measured worst case.
-const GAS_VAULT_SWAP_REQUEST = 20000
-const GAS_POOL_SWAP = 30000
-const GAS_VAULT_PAYOUT = 15000
-const GAS_VAULT_LP_PART = 20000
-const GAS_LP_DEPOSIT = 20000
-const GAS_POOL_LIQUIDITY = 45000
-const GAS_LP_WALLET_RECEIVE = 15000
+// Compute gas budgets per protocol step, calibrated by tests/gas.test.tolk:
+// measured worst case (in comments) + ~20% headroom.
+const GAS_VAULT_SWAP_REQUEST = 9000 // 7086
+const GAS_POOL_SWAP = 14500 // 11785
+const GAS_VAULT_PAYOUT = 6500 // 5428
+const GAS_VAULT_LP_PART = 9000 // 7423
+const GAS_LP_DEPOSIT = 8000 // 6469
+const GAS_POOL_LIQUIDITY = 16500 // 13610
+const GAS_LP_WALLET_RECEIVE = 9000 // 7492
+const GAS_POOL_WITHDRAW = 13000 // 10704 (also covers protocol fee collection)
 
 // Conservative upper bound of an internal protocol message size
 const PROTOCOL_MSG_BITS = 4000
@@ -47,6 +48,11 @@ fun liquidityPartCost(): coins {
         3 * protocolFwdFee() +
         LP_WALLET_STORAGE_VALUE +
         2 * payoutCost();
+}
+
+// Value a burn notification must bring to the pool: its own gas and two payouts
+fun withdrawCost(): coins {
+    return calculateGasFee(BASECHAIN, GAS_POOL_WITHDRAW) + 2 * payoutCost();
 }
 
 // Keep a little balance on pools so they never run into storage debt

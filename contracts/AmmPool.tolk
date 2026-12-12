@@ -140,7 +140,7 @@ fun onInternalMessage(in: InMessage) {
             var storage = lazy AmmPoolStorage.load();
             val cfg = lazy storage.config.load();
             assert (in.senderAddress == cfg.factory) throw SENDER_IS_NOT_FACTORY;
-            assert (in.valueCoins >= 2 * payoutCost()) throw NOT_ENOUGH_VALUE_FOR_FEES;
+            assert (in.valueCoins >= withdrawCost()) throw NOT_ENOUGH_VALUE_FOR_FEES;
 
             var fees = storage.fees.load();
             val lowerFee = fees.lowerProtocolFee;
@@ -728,7 +728,7 @@ fun handleLiquidityWithdraw(
     ) throw ERROR_NOT_VALID_WALLET;
 
     // any throw below bounces the burn back and the LP wallet restores the balance
-    assert (inValue >= 2 * payoutCost()) throw NOT_ENOUGH_VALUE_FOR_FEES;
+    assert (inValue >= withdrawCost()) throw NOT_ENOUGH_VALUE_FOR_FEES;
 
     val params = msg.parameters.load();
     assert (!params.timeout.isTimeoutExceeded()) throw LIQUIDITY_WITHDRAWAL_TIMEOUT_EXCEEDED;
